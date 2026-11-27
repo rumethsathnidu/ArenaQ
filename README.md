@@ -1,0 +1,109 @@
+# ArenaQ
+
+A complete React + TypeScript quiz game with live multiplayer, solo practice, a persistent quiz library, and a responsive dark arena interface. No service accounts, API keys, database setup, or paid services required.
+
+## Run locally
+
+Use Node.js 22.12+ and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open **http://localhost:5173**. Vite serves React on port 5173 and proxies the game server on port 3001. Both listen on all interfaces for phone play.
+
+For phones: connect to the same Wi-Fi and open the **Network URL printed by Vite**, such as `http://192.168.1.8:5173`. Allow the local server through your firewall if necessary. `localhost` on a phone refers to that phone, not the host computer. The host opens a lobby; players select **Got a game code?** and enter the six-digit code and a unique nickname.
+
+For multiple players on one computer, use separate browser tabs; each tab has its own session. A duplicate tab can inherit session storage, so use the library URL in a fresh tab or a private window.
+
+## Build and run the production bundle
+
+```sh
+npm run build
+npm start
+```
+
+Open **http://localhost:3001**. The Node server serves the built application and Socket.IO on one origin. Set `PORT` to change the production server port. Development expects the server on 3001; update the Vite proxy if changing that port during development.
+
+For a small deployment, run one Node process behind an HTTPS reverse proxy that supports WebSocket upgrades and persistent connections, and mount the `data/` directory on persistent storage. This is a long-running server, not a serverless function or static-only site.
+
+## Tests and checks
+
+```sh
+npm test            # Unit tests plus actual Socket.IO client/server integration tests
+npm run build      # Strict TypeScript check and production build
+npm run format     # Format source, tests, styles and configuration
+npm audit          # Check locked dependencies for known vulnerabilities
+```
+
+Tests use isolated random ports and temporary storage. They cover:
+
+- Speed points, negative/late elapsed time clamping, streak increments, bonus cap, and reset on incorrect/missing answers.
+- Lobby → question → results → final transitions, pause/resume, server timeout, duplicate/late/invalid answers, and duplicate nicknames.
+- Hidden answer keys and credentials, invalid codes, host-only controls, forged session tokens, isolation between rooms, reconnecting players and hosts, removal of players, and the solo flow.
+- Client/server quiz validation, concurrent quiz writes, and persistence across server restarts.
+
+Browser QA also exercised a complete five-question solo game through the final podium and the library at a 390px mobile viewport.
+
+## Playing and creating
+
+1. Pick one of the three starter quizzes, or use **Create a quiz** to add your own.
+2. Add multiple-choice (four options) or true/false questions. Choose each correct answer and a 5–90 second timer, then save.
+3. Select **Open live lobby** and share the six-digit code, or choose **Practice solo instead**.
+4. The host starts the game. Players answer once per question. A round ends when all players answer or the server timer expires.
+5. Review the answer and leaderboard after every round. The host advances to the next question and reveals the final podium.
+
+Hosts can pause/resume, end a question early, and remove players in the lobby, during a question under **Manage players**, or on the round leaderboard. Ending a question preserves points already earned; unanswered players receive zero and lose their streak. Equal scores use stable join order as the tie-breaker.
+
+## Scoring
+
+For a correct answer:
+
+```text
+round(500 + 500 × remaining_active_time / question_duration)
+  + min(previous_correct_streak, 5) × 100
+```
+
+A correct answer earns 500–1,000 base points, with up to 500 additional streak points. The first correct answer has no streak bonus; the next consecutive correct answer adds 100. Wrong or missing answers earn zero and reset the streak. Time at or beyond the deadline is rejected. Paused time is excluded. The server receipt time determines points; network latency is not compensated. Clients cannot submit scores or authoritative timestamps.
+
+## Structure
+
+```text
+src/
+  App.tsx                 Library, navigation, session lifecycle, socket requests
+  main.tsx                React entry point
+  components/
+    Editor.tsx            Validated quiz creation
+    Join.tsx              Code and nickname form
+    Modal.tsx             Keyboard-accessible modal
+    Game.tsx              Lobby, active round, results and podium
+    Leaderboard.tsx        Rankings and player removal
+    Timer.tsx             Isolated local countdown display
+  lib/types.ts            Shared client types
+  style.css               Responsive visual system and game styles
+server/
+  app.ts                  Socket authorization, events, persistence and HTTP server
+  engine.ts               Game state machine and scoring
+  schema.ts               Shared Zod validation
+  seeds.ts                Three ready-to-play quizzes
+  index.ts                Server entry point and shutdown handling
+tests/
+  engine.test.ts          Deterministic game logic tests
+  realtime.test.ts        Real client/server and persistence tests
+data/                     Runtime quiz storage (generated, ignored by Git)
+```
+
+## Decisions and operating limits
+
+- **React/Vite + Express/Socket.IO:** straightforward local setup and a dedicated authoritative real-time process. Next.js is unnecessary for this app's client-driven game screens.
+- **Single server, shared library:** saved quizzes are available to everyone using this instance. There are no user accounts or private libraries. New quizzes append to the library; editing/deleting saved quizzes is outside this version's scope. Quizzes are saved atomically to `data/quizzes.json` with serialized writes. Back this file up. Invalid existing storage stops startup rather than silently overwriting data.
+- **Authoritative state:** question deadlines, correct answers, submitted answers, scores, streaks, and transitions belong to the server. Public library responses and active-round snapshots exclude correct answers. Host actions require a socket bound to a valid host capability.
+- **Reconnection:** random 192-bit host/player tokens are kept in tab-scoped `sessionStorage`. Refreshing or reconnecting restores the same identity and score. A second connection with the same token replaces the first. Wrong tokens and removed players cannot resume. Names are unique case-insensitively within a room; late new players cannot enter a running game. A disconnected player remains in the roster; timers keep running until the host pauses. Deliberately leaving clears the saved session. Closing the tab can lose that token.
+- **Game lifetime:** rooms are in memory and expire after six hours without a phase transition. A server restart ends active games but preserves quizzes. The scope is one server with up to 100 players per room, not horizontally scaled infrastructure. Disconnected players can delay an all-answered round until timeout; the host can remove them or end the question.
+- **Bounded inputs:** 40 questions per quiz, 500 library entries, bounded string lengths, 64 KB socket messages, and 60 acknowledged actions per connection per 10 seconds. React renders user input as text. These basic limits are not an internet-scale anti-abuse system; a public deployment should add identity and IP-level throttling at its ingress if needed.
+- **Lightweight sync:** broadcast snapshots only when state changes; no timer broadcasts every second. Each client animates a local countdown adjusted from the server snapshot, while the server alone decides when answers close. The countdown component updates independently from the rest of the screen.
+- **Solo uses the same engine:** practice has the same timers and scoring; it requires the running local server and is not an offline mode. Results are session-based, without a persistent personal-best history.
+- **Visual/accessibility choices:** dark neutral surfaces, lime actions, pastel answer tiles, responsive grids, visible keyboard focus, text plus shape markers, modal focus containment, and reduced-motion support. Google Fonts enhance the display type, with local sans-serif fallbacks when offline.
+
+No deployment was created; the deliverable is the complete runnable project in this folder.

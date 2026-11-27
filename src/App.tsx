@@ -26,7 +26,9 @@ import { Modal } from "./components/Modal";
 import { Join } from "./components/Join";
 import { Editor } from "./components/Editor";
 import { Game } from "./components/Game";
-const socket = io({ autoConnect: false });
+const socket = io(import.meta.env.VITE_GAME_SERVER_URL || undefined, {
+  autoConnect: false,
+});
 function getSession(): Session | null {
   try {
     return JSON.parse(sessionStorage.getItem("arenaq-session") || "null");
@@ -50,6 +52,7 @@ export function App() {
     [session, setSession] = useState<Session | null>(getSession),
     [game, setGame] = useState<State | null>(null),
     [connected, setConnected] = useState(false),
+    [connectionFailed, setConnectionFailed] = useState(false),
     [ready, setReady] = useState(false),
     [error, setError] = useState(""),
     [tab, setTab] = useState("Discover"),
@@ -61,6 +64,7 @@ export function App() {
   useEffect(() => {
     socket.on("connect", async () => {
       setConnected(true);
+      setConnectionFailed(false);
       setReady(false);
       try {
         setQuizzes((await request("library")).quizzes);
@@ -82,6 +86,11 @@ export function App() {
       } finally {
         setReady(true);
       }
+    });
+    socket.on("connect_error", () => {
+      setConnectionFailed(true);
+      setConnected(false);
+      setReady(false);
     });
     socket.on("disconnect", () => {
       setConnected(false);
@@ -155,15 +164,22 @@ export function App() {
         </button>
         <div className="top-right">
           <span className={"connection " + (connected ? "online" : "")}>
-            {connected ? "Ready to play" : "Connecting…"}
+            {connected
+              ? "Ready to play"
+              : connectionFailed
+                ? "Server unavailable"
+                : "Connecting…"}
           </span>
           <span className="avatar">AQ</span>
         </div>
       </header>
       {!connected && (
         <div className="connection-banner" role="status">
-          Connecting to the arena. Your place is saved; answers are disabled
-          until you reconnect.
+          {connectionFailed
+            ? "We can’t reach the game server. We’ll keep trying—please check back shortly."
+            : session
+              ? "Reconnecting to the arena. Your saved session will be restored if the game is still available."
+              : "Connecting to the arena…"}
         </div>
       )}
       {error && (

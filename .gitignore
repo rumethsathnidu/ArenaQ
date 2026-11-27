@@ -3,3 +3,6 @@ dist/
 data/quizzes.json
 .env
 *.log
+
+.env.*
+!.env.example

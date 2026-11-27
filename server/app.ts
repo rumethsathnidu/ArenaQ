@@ -9,11 +9,30 @@ import { Engine, type Room } from "./engine";
 import { joinSchema, quizSchema, type Quiz } from "./schema";
 import { seeds } from "./seeds";
 export async function createApp(
-  options: { persist?: boolean; dataDir?: string } = {},
+  options: {
+    persist?: boolean;
+    dataDir?: string;
+    allowedOrigins?: string[];
+  } = {},
 ) {
   const app = express(),
     http = createServer(app),
-    io = new Server(http, { maxHttpBufferSize: 64_000 }),
+    io = new Server(http, {
+      maxHttpBufferSize: 64_000,
+      ...(options.allowedOrigins?.length
+        ? {
+            cors: { origin: options.allowedOrigins, methods: ["GET", "POST"] },
+            // CORS protects polling; explicitly enforce origins for WebSockets too.
+            allowRequest: (request, callback) => {
+              const origin = request.headers.origin;
+              callback(
+                null,
+                !origin || options.allowedOrigins!.includes(origin),
+              );
+            },
+          }
+        : {}),
+    }),
     engine = new Engine();
   const dataDir = options.dataDir ?? path.resolve("data");
   let quizzes: Quiz[] = structuredClone(seeds);

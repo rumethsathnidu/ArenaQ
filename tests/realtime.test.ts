@@ -248,3 +248,49 @@ test("rate limiting rejects excess actions without crashing the connection", asy
     await f.cleanup();
   }
 });
+
+test("separate frontend origin connects by polling and WebSocket; other origins are rejected", async () => {
+  const origin = "https://arenaq-ashy.vercel.app";
+  const app = await createApp({ persist: false, allowedOrigins: [origin] });
+  const clients: Socket[] = [];
+  try {
+    await new Promise<void>((resolve) =>
+      app.http.listen(0, "127.0.0.1", resolve),
+    );
+    const url = `http://127.0.0.1:${(app.http.address() as { port: number }).port}`;
+    const response = await fetch(`${url}/socket.io/?EIO=4&transport=polling`, {
+      headers: { Origin: origin },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), origin);
+    for (const transport of ["polling", "websocket"]) {
+      const allowed = io(url, {
+        transports: [transport],
+        extraHeaders: { Origin: origin },
+        reconnection: false,
+      });
+      clients.push(allowed);
+      await new Promise<void>((resolve, reject) => {
+        allowed.once("connect", resolve);
+        allowed.once("connect_error", reject);
+      });
+      assert.equal((await call(allowed, "library")).quizzes.length, 3);
+      const blocked = io(url, {
+        transports: [transport],
+        extraHeaders: { Origin: "https://untrusted.example" },
+        reconnection: false,
+      });
+      clients.push(blocked);
+      await new Promise<void>((resolve, reject) => {
+        blocked.once("connect_error", () => resolve());
+        blocked.once("connect", () =>
+          reject(Error("Untrusted origin connected")),
+        );
+      });
+      assert.equal(blocked.connected, false);
+    }
+  } finally {
+    clients.forEach((client) => client.disconnect());
+    await app.close();
+  }
+});

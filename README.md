@@ -107,3 +107,38 @@ data/                     Runtime quiz storage (generated, ignored by Git)
 - **Visual/accessibility choices:** dark neutral surfaces, lime actions, pastel answer tiles, responsive grids, visible keyboard focus, text plus shape markers, modal focus containment, and reduced-motion support. Google Fonts enhance the display type, with local sans-serif fallbacks when offline.
 
 No deployment was created; the deliverable is the complete runnable project in this folder.
+
+## Fixing “Connecting…” after a Vercel deployment
+
+The Vite build contains the website only. It does **not** run `server/index.ts`. Without a deployed game server, `/socket.io/` returns 404 and the quiz library cannot load. The development proxy in `vite.config.ts` only works while running Vite locally.
+
+You can keep the frontend on Vercel and run this existing engine on one continuously running Node web service. This approach preserves its in-memory room model; simply wrapping it in a function does not provide shared state across instances.
+
+### Deploy the game server (Render example)
+
+First push these source changes to your repository. In Render, create a **Web Service** connected to the same repository (not a Static Site):
+
+| Setting                               | Value                                   |
+| ------------------------------------- | --------------------------------------- |
+| Runtime                               | Node                                    |
+| Build command                         | `npm ci --include=dev && npm run build` |
+| Start command                         | `npm start`                             |
+| Health check                          | `/api/health`                           |
+| Instances                             | One                                     |
+| `CLIENT_ORIGINS` environment variable | `https://arenaq-ashy.vercel.app`        |
+
+Use your actual frontend origin if it changes; no trailing slash. Multiple trusted frontend origins can be comma-separated. Set variables in the server host's dashboard; the Node entry point does not automatically read `.env` files. The platform supplies `PORT`.
+
+For durable quizzes, attach persistent storage and set `DATA_DIR` to a directory on that disk, for example `/var/data/arenaq` for a disk mounted at `/var/data`. Render persistent disks require a paid service; without a disk, custom quizzes can be lost on a redeploy/restart. Choose the service plan yourself; this project does not create a service or incur charges automatically. Keep one instance because live games are in memory, and expect active games to end on restarts.
+
+See [Render's Node deployment guide](https://render.com/docs/deploy-node-express-app), [WebSocket support](https://render.com/docs/websocket), and [persistent disk documentation](https://render.com/docs/disks).
+
+### Connect Vercel to that server
+
+1. Wait for the backend deployment to finish and copy its HTTPS URL.
+2. Open that URL with `/api/health` appended. It should return `{"ok":true}`.
+3. In the Vercel project's environment variables, set **`VITE_GAME_SERVER_URL`** to that backend URL, for example `https://YOUR-SERVICE.onrender.com` (no `/socket.io` path). This URL is public configuration, not a secret.
+4. Apply it to the Production environment and **redeploy the frontend**. Vite embeds this value at build time, so saving it without redeploying is not enough.
+5. Reload the website. The status should say **Ready to play**, and the starter quizzes should appear. Test a live lobby from two devices.
+
+Leave `VITE_GAME_SERVER_URL` unset for the original single-server/local setup. Do not set it to `localhost` on a public website: visitors would connect to their own devices. For preview deployments, explicitly add the intended preview origin to `CLIENT_ORIGINS`; do not allow every Vercel site with a wildcard.

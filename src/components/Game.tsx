@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Check,
   Compass,
@@ -36,6 +37,11 @@ export function Game({
     q = g.question;
   const [copied, setCopied] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false);
+  const joinUrl = new URL(window.location.pathname, window.location.origin);
+  joinUrl.searchParams.set("join", g.code);
+  const localOnly = ["localhost", "127.0.0.1", "[::1]"].includes(
+    window.location.hostname,
+  );
   const answered = g.me?.answer !== undefined;
   const canAnswer = !!g.me;
   const rank = g.players.findIndex((p) => p.id === g.me?.id) + 1;
@@ -64,10 +70,7 @@ export function Game({
               LOBBY IS OPEN
             </div>
             <h1>Get the crew together.</h1>
-            <p>
-              Open this site on your device and select{" "}
-              <strong>Join a live game</strong>.
-            </p>
+            <p>Scan the QR code, or open this site and enter the game code.</p>
             <div className="join-code">
               <small>GAME CODE</small>
               <strong>
@@ -87,6 +90,27 @@ export function Game({
                 {copied ? <Check /> : <Copy />}
               </button>
             </div>
+            <figure className="lobby-qr">
+              <div className="lobby-qr-image">
+                <QRCodeSVG
+                  value={joinUrl.toString()}
+                  size={196}
+                  level="M"
+                  marginSize={4}
+                  title={`Scan to join ArenaQ game ${g.code}`}
+                  role="img"
+                  aria-label={`Scan to join ArenaQ game ${g.code}`}
+                />
+              </div>
+              <figcaption>Scan to join. Just add your nickname.</figcaption>
+            </figure>
+            {localOnly && (
+              <p className="qr-local-note">
+                Playing on phones? Open this lobby using your computer’s Wi-Fi
+                address instead of localhost, so the QR code works on other
+                devices.
+              </p>
+            )}
             <p className="join-address">
               {window.location.host} · Same Wi-Fi when playing locally
             </p>

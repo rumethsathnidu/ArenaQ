@@ -4,11 +4,13 @@ import { joinSchema } from "../../server/schema";
 export function Join({
   submit,
   busy,
+  initialCode = "",
 }: {
   submit: (d: unknown) => void;
   busy: boolean;
+  initialCode?: string;
 }) {
-  const [code, setCode] = useState(""),
+  const [code, setCode] = useState(initialCode),
     [name, setName] = useState(""),
     [error, setError] = useState("");
   return (

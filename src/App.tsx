@@ -48,6 +48,10 @@ function request(event: string, data: unknown = {}): Promise<any> {
   });
 }
 export function App() {
+  const [joinCode] = useState(() => {
+    const code = new URLSearchParams(window.location.search).get("join") ?? "";
+    return /^\d{6}$/.test(code) ? code : "";
+  });
   const [quizzes, setQuizzes] = useState<LibraryQuiz[]>([]),
     [session, setSession] = useState<Session | null>(getSession),
     [game, setGame] = useState<State | null>(null),
@@ -58,7 +62,9 @@ export function App() {
     [tab, setTab] = useState("Discover"),
     [search, setSearch] = useState(""),
     [category, setCategory] = useState("All quizzes"),
-    [modal, setModal] = useState<"join" | "editor" | null>(null),
+    [modal, setModal] = useState<"join" | "editor" | null>(() =>
+      joinCode && !getSession() ? "join" : null,
+    ),
     [selected, setSelected] = useState<LibraryQuiz | null>(null),
     [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -467,7 +473,11 @@ export function App() {
           subtitle="Enter the code on your host’s screen."
           close={() => setModal(null)}
         >
-          <Join busy={busy || !ready} submit={(d) => act("join", d)} />
+          <Join
+            initialCode={joinCode}
+            busy={busy || !ready}
+            submit={(d) => act("join", d)}
+          />
         </Modal>
       )}
       {modal === "editor" && (

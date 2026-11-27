@@ -142,3 +142,9 @@ See [Render's Node deployment guide](https://render.com/docs/deploy-node-express
 5. Reload the website. The status should say **Ready to play**, and the starter quizzes should appear. Test a live lobby from two devices.
 
 Leave `VITE_GAME_SERVER_URL` unset for the original single-server/local setup. Do not set it to `localhost` on a public website: visitors would connect to their own devices. For preview deployments, explicitly add the intended preview origin to `CLIENT_ORIGINS`; do not allow every Vercel site with a wildcard.
+
+### Join by QR code
+
+Each live lobby shows both its six-digit code and a QR code. Scanning the QR opens the current frontend website with `?join=123456`, opens the join form, and fills the game code. Players still choose their nickname and submit to join. QR images are generated locally in the browser, without sending the room URL to an external QR service. The QR contains only the website address and room code, never a host/player session token.
+
+For local phone testing, the host must open the lobby using the computer's Wi-Fi/network URL printed by Vite, rather than `localhost`. The QR uses that page's origin. Online, use the public frontend URL. A QR link does not bypass room validation: invalid, expired, full, or already-started rooms are handled by the existing join rules.

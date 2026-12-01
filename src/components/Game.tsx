@@ -127,7 +127,11 @@ export function Game({
             </div>
             <div className="player-grid">
               {g.players.map((p, i) => (
-                <div className="player-chip" key={p.id}>
+                <div
+                  className="player-chip"
+                  key={p.id}
+                  style={{ "--i": i } as React.CSSProperties}
+                >
                   <span className={"player-avatar color-" + (i % 4)}>
                     {p.name.slice(0, 2).toUpperCase()}
                   </span>
